@@ -213,7 +213,7 @@ def main() -> None:
                 log.warning("waiting for the database: %s", e)
                 time.sleep(5)
         threads = [
-            threading.Thread(target=run, args=(op, client, stop, i))
+            threading.Thread(target=run, args=(op, client, stop, 2.5 * i))
             for i, op in enumerate(OPERATORS.values())
         ]
         for t in threads:
