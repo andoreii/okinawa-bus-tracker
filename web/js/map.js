@@ -42,7 +42,8 @@ const style = {
     trip: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
   },
   layers: [
-    { id: 'land', type: 'background', paint: { 'background-color': '#f3e2ab' } },
+    // Open water until the map tiles arrive, or the whole frame would look like land.
+    { id: 'land', type: 'background', paint: { 'background-color': '#fafdfd', 'background-color-transition': { duration: 0 } } },
     { id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', paint: { 'fill-color': '#b9dde9' } },
     // Shallow blue is the water's own colour and the depths are painted over it,
     // so the sea still looks right when the depth tiles do not load.
@@ -103,6 +104,11 @@ await Promise.race([
 export const map = new maplibregl.Map({
   container: 'map', style, bounds: PLACES.main, minZoom: 6, maxZoom: 17,
   dragRotate: false, pitchWithRotate: false, attributionControl: false,
+});
+map.on('sourcedata', function landfall(e) {
+  if (e.sourceId !== 'base' || !e.tile || !map.isSourceLoaded('base')) return;
+  map.off('sourcedata', landfall);
+  map.setPaintProperty('land', 'background-color', '#f3e2ab');
 });
 map.touchZoomRotate.disableRotation();
 map.keyboard.disableRotation();
