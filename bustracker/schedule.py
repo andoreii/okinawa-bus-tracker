@@ -9,6 +9,7 @@ METRES_PER_DEGREE = 111_195
 OFF_ROUTE_M = 300
 TERMINUS_M = 100
 GPS_ERROR_M = 30
+PLAUSIBLE_DELAY_S = 900
 
 Point = tuple[float, float]  # lat, lon
 Times = list[tuple[int, int]]  # arrival, departure in service seconds
@@ -133,22 +134,29 @@ def locate(
     point: Point,
     t: float,
 ) -> float | None:
-    """Metres along the trip of a real bus, or None when it is off the route.
+    """Metres along the trip of a real bus, or None when it is off the route or unclear.
 
     A road can be used twice by one trip; of the passes that fit the position equally well,
-    this takes the one closest to the timetable.
+    this takes the one closest to the timetable, unless a second one is just as believable.
     """
     projection = project(line, marks, point)
     offs = [inf, *(off for _, off in projection), inf]
     nearest = min(offs)
     if nearest > OFF_ROUTE_M:
         return None
+    # One metre of slack: at a turning point both directions are the same distance away.
     passes = [
         along
         for i, (along, off) in enumerate(projection, 1)
-        if off <= nearest + GPS_ERROR_M and off <= offs[i - 1] and off <= offs[i + 1]
+        if off <= nearest + GPS_ERROR_M and off <= min(offs[i - 1], offs[i + 1]) + 1
     ]
-    return min(passes, key=lambda along: abs(t - time_at(times, stop_marks, along)))
+    planned = {along: time_at(times, stop_marks, along) for along in passes}
+    best = min(passes, key=lambda along: abs(t - planned[along]))
+    unclear = any(
+        abs(t - other) < PLAUSIBLE_DELAY_S and abs(other - planned[best]) > 60
+        for other in planned.values()
+    )
+    return None if unclear else best
 
 
 def delay(times: Times, stop_marks: list[float], along: float, t: float) -> int | None:

@@ -110,7 +110,14 @@ def test_delay(point, t, expected):
 def test_delay_on_a_road_used_twice_follows_the_clock():
     line = [(26.2, 127.7), (26.3, 127.7), (26.2, 127.7)]
     marks = schedule.measure(line)
-    times = [(0, 0), (1000, 1000), (2000, 2000)]
-    for t, expected in ((300, 0.125), (1700, 0.875)):
+    times = [(0, 0), (2000, 2000), (4000, 4000)]
+    for t, expected in ((600, 0.125), (3400, 0.875)):
         along = schedule.locate(line, marks, times, schedule.measure(line), (26.225, 127.7), t)
         assert along == pytest.approx(marks[2] * expected, rel=1e-3)
+
+
+def test_no_position_where_two_passes_are_equally_believable():
+    line = [(26.2, 127.7), (26.3, 127.7), (26.2, 127.7)]
+    marks = schedule.measure(line)
+    times = [(0, 0), (2000, 2000), (4000, 4000)]
+    assert schedule.locate(line, marks, times, marks, (26.29, 127.7), 2000) is None
