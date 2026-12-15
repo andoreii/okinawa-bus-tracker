@@ -1,0 +1,6 @@
+.git
+.venv
+.env
+.pgdata
+dbt/target
+dbt/logs

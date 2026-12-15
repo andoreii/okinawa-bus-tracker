@@ -12,7 +12,8 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["dbt-core>=1.10", "dbt-postgres>=1.9", "pixeltable-pgserver", "pytest", "ruff"]
+analysis = ["dbt-core>=1.10", "dbt-postgres>=1.9"]
+dev = [{ include-group = "analysis" }, "pixeltable-pgserver", "pytest", "ruff"]
 
 [build-system]
 requires = ["hatchling"]
