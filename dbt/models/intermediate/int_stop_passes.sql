@@ -70,16 +70,20 @@ select
     vehicle_id,
     stop_sequence,
     stop_id,
+    stop_lat,
+    stop_lon,
     is_first,
     pass,
+    min(observed_at) as pass_from,
+    max(to_at) as pass_to,
     {{ service_time('service_date', 'case when is_first then departure_s else arrival_s end') }}
         as scheduled_at,
     case when is_first then max(near_at) else min(near_at) end as passed_at,
     min(near_m) as distance_m
 from numbered
 group by
-    feed_id, trip_id, service_date, vehicle_id, stop_sequence, stop_id, is_first, pass,
-    arrival_s, departure_s
+    feed_id, trip_id, service_date, vehicle_id, stop_sequence, stop_id, stop_lat, stop_lon,
+    is_first, pass, arrival_s, departure_s
 -- Without a position outside the circle before the arrival (after the departure, at the first
 -- stop) the bus may have been there for any length of time, so the moment is unknown.
 having case

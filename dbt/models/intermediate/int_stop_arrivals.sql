@@ -20,7 +20,8 @@ with voted as (
         )
     group by
         p.feed_id, p.trip_id, p.service_date, p.vehicle_id, p.stop_sequence, p.stop_id,
-        p.is_first, p.pass, p.scheduled_at, p.passed_at, p.distance_m
+        p.stop_lat, p.stop_lon, p.is_first, p.pass, p.pass_from, p.pass_to, p.scheduled_at,
+        p.passed_at, p.distance_m
 ),
 
 -- On equal votes: the first arrival, but at the first stop the last departure before the bus
@@ -47,8 +48,9 @@ select
     round(distance_m::numeric, 1)::float8 as distance_m,
     votes
 from best
--- Two stops in the wrong order, or two visits to one stop with the same pass, cannot both be
--- right: the one with fewer votes goes, and on equal votes both go.
+-- Two stops in the wrong order, or one pass used for two visits to the same place, cannot both
+-- be right: the one with fewer votes goes, and on equal votes both go. The stop across the road
+-- on the way back is the same place, but two neighbours in the timetable are not.
 where not exists (
     select
     from best as other
@@ -60,8 +62,16 @@ where not exists (
             or (other.stop_sequence > best.stop_sequence and other.passed_at < best.passed_at)
             or (
                 other.stop_sequence <> best.stop_sequence
-                and other.stop_id = best.stop_id
-                and other.passed_at = best.passed_at
+                and other.pass_from <= best.pass_to
+                and other.pass_to >= best.pass_from
+                and (
+                    other.stop_id = best.stop_id
+                    or (
+                        abs(other.stop_sequence - best.stop_sequence) > 1
+                        and {{ haversine_m('other.stop_lat', 'other.stop_lon', 'best.stop_lat', 'best.stop_lon') }}
+                            <= {{ var('stop_radius_m') }}
+                    )
+                )
             )
         )
 )
