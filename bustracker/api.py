@@ -255,7 +255,12 @@ def live_snapshot(now: datetime) -> dict:
         else:
             status = "down" if running and not buses else "live"
         if status != "live":
-            buses += [scheduled_vehicle(operator.id, feed, trip, t) for trip, t in running]
+            seen = {bus["trip_id"] for bus in buses}
+            buses += [
+                scheduled_vehicle(operator.id, feed, trip, t)
+                for trip, t in running
+                if trip["trip_id"] not in seen
+            ]
         states = Counter(bus["state"] for bus in buses)
         operators.append(
             {

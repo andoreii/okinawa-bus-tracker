@@ -177,6 +177,13 @@ def test_down_feed_falls_back_to_scheduled(client, conn):
     assert (info["status"], bus["state"]) == ("live", "live")
 
 
+def test_down_feed_does_not_draw_a_seen_bus_twice(client, conn):
+    feed_id = add_feed(conn, "nanjo")
+    add_bus(conn, "nanjo", HALFWAY - timedelta(minutes=4), feed_id)
+    info, [bus] = snapshot(HALFWAY, "nanjo")
+    assert (info["status"], bus["state"]) == ("down", "stale")
+
+
 def test_quiet_feed_is_live_when_nothing_is_scheduled(client, conn):
     add_feed(conn, "nanjo")
     night = NOON + timedelta(hours=12)
