@@ -1,6 +1,6 @@
 import { el, day, getJson } from './util.js';
 
-// Under this many arrivals a median says little, so the figure is shown but not tinted.
+// Under this many arrivals a figure says little, so it is shown in grey and never tinted.
 const FEW = 20;
 // Minutes late at which the tint gets one step deeper.
 const STEPS = [1, 3, 5, 10];
@@ -69,6 +69,8 @@ function render() {
     el('h2', {}, 'Reliability'),
     el('p', { class: 'lead' }, `${number.format(arrivals)} arrivals measured since ${day(since)}.`),
     el('p', {}, 'Each one is a bus seen by GPS at a stop, compared with the timetable. Operators that send no GPS cannot be measured, so they are not listed.'),
+    data.routes.some((r) => r.stop_arrivals < FEW)
+      ? el('p', {}, `Routes in grey have fewer than ${FEW} arrivals so far. That is too few to judge them by.`) : '',
     routesTable(),
     ...hourly());
 }
@@ -76,6 +78,9 @@ function render() {
 function routesTable() {
   const value = COLUMNS[sort.column][1];
   const rows = [...data.routes].sort((a, b) => {
+    // A route with one late bus is not the worst route, so thin samples stay at the bottom.
+    const thin = (a.stop_arrivals < FEW) - (b.stop_arrivals < FEW);
+    if (thin) return thin;
     const [x, y] = [value(a), value(b)];
     const order = typeof x === 'string' ? x.localeCompare(y, 'ja') : (x ?? -Infinity) - (y ?? -Infinity);
     return sort.down ? -order : order;
@@ -92,7 +97,7 @@ function routesTable() {
   return el('div', { class: 'scroll routes', tabindex: 0, role: 'region', 'aria-label': 'Delay by route' },
     el('table', {},
       el('thead', {}, el('tr', {}, ...head)),
-      el('tbody', {}, ...rows.map((r) => el('tr', {},
+      el('tbody', {}, ...rows.map((r) => el('tr', { class: r.stop_arrivals < FEW ? 'few' : null },
         routeHead(r),
         el('td', {}, minutes(r.median_delay_s)),
         el('td', {}, minutes(r.p90_delay_s)),

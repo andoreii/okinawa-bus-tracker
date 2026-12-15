@@ -49,6 +49,8 @@ const style = {
     {
       id: 'depths', type: 'color-relief', source: 'depth',
       paint: {
+        // The depth grid is about 2 km wide, so it fades out before it would pretend to be exact.
+        'color-relief-opacity': ['interpolate', ['linear'], ['zoom'], 11, 1, 12.5, 0],
         'color-relief-color': ['interpolate', ['linear'], ['elevation'],
           -201, '#fafdfd', -199, '#d9edf3', -51, '#d9edf3', -49, 'rgba(217,237,243,0)'],
       },
@@ -80,8 +82,8 @@ const style = {
     {
       id: 'trip-stops', type: 'circle', source: 'trip', filter: ['==', ['geometry-type'], 'Point'],
       paint: {
-        'circle-color': ['case', ['get', 'next'], INK, '#fff'], 'circle-stroke-color': INK, 'circle-stroke-width': 1.5,
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2, 14, 4.5],
+        'circle-color': ['case', ['get', 'next'], INK, '#fff'], 'circle-stroke-color': INK, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 9, 0, 11, 1, 14, 1.5],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 11, 2, 14, 4.5],
       },
     },
     {
@@ -107,7 +109,13 @@ map.keyboard.disableRotation();
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
 map.addControl(new maplibregl.AttributionControl({ compact: innerWidth < 800, customAttribution: 'Depth: ETOPO1' }), 'bottom-right');
 
-export const goTo = (name) => map.fitBounds(PLACES[name], { padding: 24 });
+// Height of the map that the phone sheet covers.
+let cover = 0;
+export const setCover = (pixels) => { cover = pixels; };
+
+const fit = (box, padding, maxZoom = 14) => map.fitBounds(box, { padding: { ...padding, bottom: padding.bottom + cover }, maxZoom });
+
+export const goTo = (name) => fit(PLACES[name], { top: 24, right: 24, bottom: 24, left: 24 });
 
 /* Buses */
 
@@ -214,11 +222,13 @@ export function select(key) {
   buses.get(key)?.button.setAttribute('aria-current', 'true');
   map.getContainer().classList.toggle('has-selection', key !== null);
   declutter();
+  const bus = buses.get(key);
+  if (bus && map.project(bus.at).y > map.getContainer().clientHeight - cover) map.panTo(bus.at, { offset: [0, -cover / 2] });
 }
 
 export const focusBus = (key) => buses.get(key)?.button.focus({ preventScroll: true });
 
-export async function showTrip(trip, nextIndex = -1, fit = false) {
+export async function showTrip(trip, nextIndex = -1, reframe = false) {
   if (!map.getSource('trip')) await map.once('load');
   const point = (geometry, properties = {}) => ({ type: 'Feature', properties, geometry });
   map.getSource('trip').setData({
@@ -228,16 +238,16 @@ export async function showTrip(trip, nextIndex = -1, fit = false) {
       ...trip.stops.map((s, i) => point({ type: 'Point', coordinates: [s.lon, s.lat] }, { name: s.name_en || s.name_ja, next: i === nextIndex })),
     ] : [],
   });
-  if (!trip || !fit || !trip.shape.length) return;
+  if (!trip || !reframe || !trip.shape.length) return;
   const box = trip.shape.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(trip.shape[0], trip.shape[0]));
   // Leave the view alone when the whole route is already in it at a useful size.
   const sw = map.project(box.getSouthWest());
   const ne = map.project(box.getNorthEast());
   const { clientWidth: w, clientHeight } = map.getContainer();
-  const h = clientHeight - map.getPadding().bottom;
+  const h = clientHeight - cover;
   const inView = sw.x > 0 && ne.x < w && ne.y > 0 && sw.y < h;
   const useful = ne.x - sw.x > w * 0.35 || sw.y - ne.y > h * 0.35;
-  if (!inView || !useful) map.fitBounds(box, { padding: { top: 80, right: 48, bottom: 40, left: 48 }, maxZoom: 14 });
+  if (!inView || !useful) fit(box, { top: 80, right: 48, bottom: 40, left: 48 });
 }
 
 /* Graduated border, as on a printed chart: each block is the same number of minutes. */
@@ -261,7 +271,7 @@ function drawFrame() {
   const lon = (x) => map.unproject([x, h / 2]).lng * 60;
   const lat = (y) => map.unproject([w / 2, y]).lat * 60;
   const perMinute = w / (lon(w) - lon(0));
-  const step = [0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60].find((s) => s * perMinute > 34) ?? 60;
+  const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60].find((s) => s * perMinute > 34) ?? 60;
 
   pen.fillStyle = '#fff';
   pen.fillRect(0, 0, w, band);
@@ -274,8 +284,8 @@ function drawFrame() {
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
   const name = (minutes) => {
-    const m = Math.round(minutes * 100) / 100;
-    return `${Math.floor(m / 60)}°${String(Math.round((m % 60) * 10) / 10).padStart(2, '0')}′`;
+    const rest = Math.round((minutes % 60) * 10) / 10;
+    return `${Math.floor(minutes / 60 + 1e-9)}°${String(rest % 60).padStart(Number.isInteger(rest) ? 2 : 4, '0')}′`;
   };
   const clamp = (value, max) => Math.min(Math.max(value, band), max - band);
 

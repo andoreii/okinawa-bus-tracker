@@ -118,7 +118,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; user-select:
 #map { font: inherit; isolation: isolate; }
 #frame { pointer-events: none; }
 
-.places { position: absolute; top: 32px; right: 32px; display: flex; background: var(--paper); border: 1px solid var(--ink); }
+.places { position: absolute; z-index: 1; top: 32px; right: 32px; display: flex; background: var(--paper); border: 1px solid var(--ink); }
 .places button, .maplibregl-ctrl-group button { border: 0; background: none; }
 .places button { min-height: 44px; padding: 0 16px; font-size: 0.875rem; }
 .places button + button { border-left: 1px solid var(--ink); }
@@ -220,7 +220,7 @@ th small, td small { display: block; color: var(--ink-2); font-size: 0.75rem; }
 td { text-align: right; padding: 9px 12px; white-space: nowrap; }
 .routes td { font-size: 1.0625rem; }
 .routes thead th:not(:first-child) { text-align: right; }
-.routes thead button { display: inline-block; min-height: 44px; padding: 6px 12px; text-align: inherit; background: none; border: 0; line-height: 1.3; vertical-align: bottom; }
+.routes thead button { display: inline-block; white-space: nowrap; min-height: 44px; padding: 6px 12px; text-align: inherit; background: none; border: 0; line-height: 1.3; vertical-align: bottom; }
 .routes thead th:first-child button { padding-left: 0; }
 .routes thead th[aria-sort] button { font-weight: 700; }
 .routes thead th[aria-sort] button::before { content: ""; display: inline-block; margin-right: 6px; border: 4px solid transparent; border-top: 6px solid var(--ink); border-bottom: 0; vertical-align: middle; }
@@ -228,7 +228,7 @@ td { text-align: right; padding: 9px 12px; white-space: nowrap; }
 .hours thead th { padding: 6px 4px; text-align: center; font-size: 0.8125rem; }
 .hours thead th:first-child { text-align: left; padding-left: 0; }
 .hours td { text-align: center; padding: 6px 4px; min-width: 46px; border-left: 1px solid #fff; line-height: 1.25; }
-.hours .few, .hours .few small { color: #68747b; }
+.few td, .hours .few, .hours .few small { color: #68747b; }
 .d1 { background: #d9edf3; }
 .d2 { background: #b3dae7; }
 .d3 { background: #7fbfd4; }
@@ -276,14 +276,18 @@ td { text-align: right; padding: 9px 12px; white-space: nowrap; }
   .grip::after { content: ""; position: absolute; inset: -14px 0 -8px; }
   .panel-body { flex: 1; height: auto; min-height: 0; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); }
   .panel:not(.open) .panel-body { overflow: hidden; }
-  .places { top: 18px; right: 18px; }
   #map .maplibregl-ctrl-bottom-right { right: 4px; bottom: 4px; }
   #map .maplibregl-ctrl-group { display: none; }
   .back kbd { display: none; }
-  tbody th { min-width: 8.5em; padding-right: 8px; }
+  tbody th { min-width: 9.5em; padding-right: 8px; }
   .routes td { padding-inline: 8px; }
-  .routes thead button { padding-inline: 8px; }
+  .routes thead button { padding-inline: 8px; white-space: normal; }
+  .routes thead small { white-space: nowrap; }
   .reliability { padding: 22px 16px calc(40px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 700px) {
+  .places { top: 18px; right: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

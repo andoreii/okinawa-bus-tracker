@@ -1,5 +1,5 @@
 import { el, mark, age, clock, getJson } from './util.js';
-import { map, goTo, showBuses, select as selectOnMap, focusBus, showTrip } from './map.js';
+import { map, goTo, setCover, showBuses, select as selectOnMap, focusBus, showTrip } from './map.js';
 import { renderDetail } from './detail.js';
 import { openReliability } from './reliability.js';
 
@@ -50,7 +50,10 @@ const STATUS = {
 function render() {
   renderAlert();
   tick();
-  if (!feed) return;
+  if (!feed) {
+    if (failed) $('total').textContent = 'No bus data';
+    return;
+  }
   const vehicles = vehiclesNow();
   const count = (state, list = vehicles) => list.filter((v) => v.state === state).length;
 
@@ -102,15 +105,14 @@ function tick() {
 async function select(key) {
   selected = key;
   trip = null;
+  setSheet(key !== null);
   selectOnMap(key);
   $('overview').hidden = key !== null;
   $('detail').hidden = key === null;
   if (key === null) {
     showTrip(null);
-    setSheet(false);
     return;
   }
-  setSheet(true);
   const vehicles = vehiclesNow();
   renderSelected(vehicles);
   $('panel-body').scrollTop = 0;
@@ -169,7 +171,7 @@ function setSheet(value) {
   panel.classList.toggle('open', open);
   grip.setAttribute('aria-expanded', open);
   if (!open) $('panel-body').scrollTop = 0;
-  map.setPadding({ top: 0, left: 0, right: 0, bottom: phone.matches && open ? travel() : 0 });
+  setCover(phone.matches && open ? travel() : 0);
 }
 
 const travel = () => panel.offsetHeight - parseFloat(getComputedStyle(panel).getPropertyValue('--peek'));
@@ -207,6 +209,8 @@ grip.addEventListener('click', (event) => {
   if (event.timeStamp - dragged > 50) setSheet(!open);
 });
 phone.addEventListener('change', () => setSheet(open));
+// Tabbing into a closed sheet would move focus off screen.
+$('panel-body').addEventListener('focusin', () => { if (phone.matches && !open) setSheet(true); });
 
 /* Views */
 
