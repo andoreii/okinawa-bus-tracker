@@ -126,8 +126,8 @@ def test_delays_and_coverage(conn, pg_url, tmp_path):
     drive(conn, old, "night", DAY0, night)
     # Reports the trip but never leaves the first stop.
     drive(conn, old, "missing", DAY0, "13:59:00 0, 14:00:00 0, 14:01:00 0, 14:02:00 0")
-    # More than two hours late: discarded.
-    drive(conn, old, "skip", DAY1, "15:05:00 0, 15:06:00 300")
+    # More than an hour late: discarded.
+    drive(conn, old, "skip", DAY1, "14:05:00 0, 14:06:00 300")
     # The same trip id means other times in the new timetable.
     drive(conn, new, "skip", DAY2, "13:08:30 0, 13:09:30 300, 13:20:30 700, 13:21:40 1000")
     drive(conn, None, "loop", DAY0, "12:05:00 1000")

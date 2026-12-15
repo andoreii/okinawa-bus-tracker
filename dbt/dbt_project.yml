@@ -16,7 +16,7 @@ vars:
   # Delays outside these limits are wrong trip ids, not buses. They are left out, and the
   # test discarded_delays warns with their number.
   max_early_s: 1800
-  max_late_s: 7200
+  max_late_s: 3600
   # A longer silence between good polls splits the polled period in two.
   max_poll_gap_s: 300
   # A vehicle is stale in a poll when its newest position is older than this.
