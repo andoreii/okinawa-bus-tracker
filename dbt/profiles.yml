@@ -1,0 +1,12 @@
+okinawa_bus:
+  target: default
+  outputs:
+    default:
+      type: postgres
+      host: "{{ env_var('PGHOST', 'localhost') }}"
+      port: "{{ env_var('PGPORT', '5432') | as_number }}"
+      user: "{{ env_var('PGUSER', 'bus') }}"
+      password: "{{ env_var('PGPASSWORD', 'bus') }}"
+      dbname: "{{ env_var('PGDATABASE', 'bus') }}"
+      schema: analytics
+      threads: 4

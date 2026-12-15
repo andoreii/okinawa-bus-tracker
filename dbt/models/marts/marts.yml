@@ -1,0 +1,128 @@
+models:
+  - name: stop_arrivals
+    description: >
+      One row per trip, service date and stop actually observed. Delays more than max_early_s
+      early or max_late_s late are discarded as wrong trip ids (dbt_project.yml has the limits).
+    columns:
+      - name: operator
+        data_tests: [not_null]
+      - name: feed_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('raw', 'gtfs_feeds')
+                field: feed_id
+      - name: route_id
+        data_tests: [not_null]
+      - name: scheduled_at
+        description: Scheduled arrival, or departure at the first stop.
+        data_tests: [not_null]
+      - name: arrived_at
+        description: >
+          When the bus came in range of the stop, or left it at the first stop. Between two
+          positions it is interpolated at constant speed.
+        data_tests: [not_null]
+      - name: delay_s
+        description: Seconds late, negative when early.
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min: -{{ var('max_early_s') }}
+                max: "{{ var('max_late_s') }}"
+      - name: distance_m
+        description: Closest the bus came to the stop during that pass.
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min: 0
+                max: "{{ var('stop_radius_m') }}"
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [feed_id, trip_id, service_date, stop_sequence]
+
+  - name: route_reliability
+    description: Delay per route over everything observed.
+    columns:
+      - name: route_name
+        description: Short and long name from the newest timetable that has the route.
+        data_tests: [not_null]
+      - name: on_time_pct
+        description: Share of stop arrivals from 60 s early to 300 s late.
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min: 0
+                max: 100
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [operator, route_id]
+
+  - name: hourly_delay
+    description: Delay per route and scheduled hour, Japan time.
+    columns:
+      - name: hour
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min: 0
+                max: 23
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [operator, route_id, hour]
+
+  - name: trip_coverage
+    description: >
+      Share of scheduled trips that were seen at one stop or more. Only trips whose whole
+      scheduled span lies in one period of good polls without a gap over max_poll_gap_s count,
+      so neither a late start nor an outage makes trips look missing. Operators without a live
+      feed have no polls and therefore no rows.
+    columns:
+      - name: observed_pct
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min: 0
+                max: 100
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [operator, service_date]
+
+  - name: feed_health
+    description: Polls per operator and calendar day, Japan time.
+    columns:
+      - name: ok_pct
+        data_tests:
+          - not_null
+          - between:
+              arguments:
+                min: 0
+                max: 100
+      - name: positions
+        description: Rows stored. A repeated position is stored once.
+      - name: stale_pct
+        description: >
+          Of all vehicles reported in good polls, counted once per poll, the share without a
+          position from the stale_after_s seconds before that poll. Null when no vehicle was
+          reported. fetched_at - observed_at of the stored rows would miss a vehicle that
+          repeats one old position, because the repeats are not stored. A vehicle that left the
+          feed less than stale_after_s ago still counts as fresh, so the share can be slightly
+          low, and a feed that gives no time per vehicle always looks fresh.
+        data_tests:
+          - between:
+              arguments:
+                min: 0
+                max: 100
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [operator, service_date]

@@ -1,0 +1,40 @@
+models:
+  - name: int_trip_dates
+    description: Every trip of every timetable version on every date it runs, with its scheduled span.
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [feed_id, trip_id, service_date]
+
+  - name: int_trip_positions
+    description: >
+      Positions matched to a running date of their trip, each with the line to the next position
+      of the same vehicle on the same trip. Without a start_date the date is the one whose
+      scheduled span is closest to the position. Left out are positions without trip_id or
+      feed_id, on a date the trip does not run, or outside the scheduled span by more than
+      max_early_s before or max_late_s after. After a gap over max_position_gap_s the line is
+      only the position itself.
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [feed_id, trip_id, service_date, vehicle_id, observed_at]
+
+  - name: int_stop_passes
+    description: >
+      Each time a vehicle went through the circle of stop_radius_m around a stop of its trip,
+      also when only the line between two positions touches the circle. passed_at is the closest
+      point of the first line in range, and of the last one at the first stop, where
+      the departure matters. Passes whose arrival (departure) was not seen are left out.
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [feed_id, trip_id, service_date, vehicle_id, stop_sequence, pass]
+
+  - name: int_stop_arrivals
+    description: >
+      At most one pass per vehicle and scheduled stop, chosen by stop order and never by the
+      timetable. Still holds the delays that stop_arrivals discards.
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [feed_id, trip_id, service_date, vehicle_id, stop_sequence]

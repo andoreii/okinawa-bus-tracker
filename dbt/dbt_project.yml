@@ -1,0 +1,23 @@
+name: okinawa_bus
+profile: okinawa_bus
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  okinawa_bus:
+    +materialized: table
+
+vars:
+  # A bus is at a stop when it is this close to it.
+  stop_radius_m: 80
+  # Two positions further apart in time than this are not joined by a straight line.
+  max_position_gap_s: 120
+  # Delays outside these limits are wrong trip ids, not buses. They are left out, and the
+  # test discarded_delays warns with their number.
+  max_early_s: 1800
+  max_late_s: 7200
+  # A longer silence between good polls splits the polled period in two.
+  max_poll_gap_s: 300
+  # A vehicle is stale in a poll when its newest position is older than this.
+  stale_after_s: 120

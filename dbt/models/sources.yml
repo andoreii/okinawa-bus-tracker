@@ -1,0 +1,12 @@
+sources:
+  - name: raw
+    description: Timetables and polled positions, defined in db/schema.sql.
+    tables:
+      - name: gtfs_feeds
+      - name: gtfs_routes
+      - name: gtfs_stops
+      - name: gtfs_trips
+      - name: gtfs_stop_times
+      - name: gtfs_service_dates
+      - name: vehicle_positions
+      - name: feed_polls
