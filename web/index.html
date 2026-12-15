@@ -25,6 +25,7 @@
 <svg hidden>
   <symbol id="live" viewBox="-12 -12 24 24"><circle r="8" class="solid"/></symbol>
   <symbol id="stale" viewBox="-12 -12 24 24"><circle r="7.25" class="ring"/><path d="M-7.25 0a7.25 7.25 0 0 0 14.5 0z" class="solid"/></symbol>
+  <symbol id="stop" viewBox="-12 -12 24 24"><circle cx="-5" r="4" class="ring thin"/><circle cx="6" r="4" class="unlisted"/></symbol>
   <symbol id="scheduled" viewBox="-12 -12 24 24"><circle r="7.25" class="ring dashed"/></symbol>
 </svg>
 
@@ -53,11 +54,18 @@
             <p>Real GPS, but up to an hour old. The label shows the age.</p></li>
           <li><svg class="mark scheduled" aria-hidden="true"><use href="#scheduled"/></svg><b id="n-scheduled">–</b><strong>Timetable</strong>
             <p>No GPS. Only where the timetable says the bus should be.</p></li>
+          <li><svg class="mark" aria-hidden="true"><use href="#stop"/></svg><b></b><strong>Bus stop</strong>
+            <p>Shown when you zoom in. Black dots are stops with no open timetable, from OpenStreetMap.</p></li>
         </ul>
 
-        <h2>Operators</h2>
-        <ul id="operators" class="operators"></ul>
-        <p class="note">No open data was found for Naha Bus and Ryukyu Bus, so their buses are not on this map.</p>
+        <h2>Operators with GPS</h2>
+        <ul id="operators-gps" class="operators"></ul>
+        <h2>Operators with only a timetable</h2>
+        <ul id="operators-timetable" class="operators"></ul>
+
+        <h2>Not on this map</h2>
+        <p class="note">Naha Bus and Ryukyu Bus, because no open data was found for them.</p>
+        <p class="note">Routes 20, 28, 29, 62, 120 and 228 through Kadena. Ryukyu Bus runs them, some together with Okinawa Bus, and they are not in the timetable Okinawa Bus publishes.</p>
 
         <h2>Data</h2>
         <p class="note"><a href="https://www.ottop.org/gtfs-opendata">OTTOP</a> and the operators, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Yanbaru Express Bus through the <a href="https://gtfs-data.jp">GTFS Data Repository</a>. Delays and timetable positions are worked out by this site and are not official.</p>

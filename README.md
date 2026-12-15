@@ -17,13 +17,17 @@ timetable.
 | Tokyo Bus (Okinawa routes) | yes | yes |
 | Iriomote Kotsu | yes | yes |
 | Yanbaru Express Bus | feed is online but was empty in December 2026 | yes |
-| Okinawa Bus | none found | yes |
+| Okinawa Bus | none found | yes, but without the routes it shares with Ryukyu Bus |
 | Toyo Bus | none found | yes |
+| 14 town, shuttle and highway buses | none found | yes |
 | Naha Bus, Ryukyu Bus | none found | none found |
 
 The map never mixes the two kinds of data up. A bus is **live** (GPS from the last 2 minutes),
 **stale** (the last GPS is up to an hour old) or **scheduled** (no GPS, placed where the timetable
 says it should be).
+
+Bus stops fade in as you zoom. Stops with no open timetable come from OpenStreetMap
+(`python -m bustracker.osm_stops` renews them).
 
 ## How it works
 
@@ -85,6 +89,8 @@ uv run pytest
 
 ## Known limits
 
+- Routes 20, 28, 29, 62, 120 and 228 through Kadena are missing. Ryukyu Bus runs them, some jointly
+  with Okinawa Bus, and no open timetable includes them.
 - Okinawa Bus, Toyo Bus, Naha Bus and Ryukyu Bus have no open live feed. The reliability numbers
   describe the smaller operators, not Okinawa as a whole.
 - Delay needs GPS and a trip id. Some Tokyo Bus vehicles report no trip.
@@ -95,5 +101,7 @@ uv run pytest
 
 Live positions and timetables come from [OTTOP](https://www.ottop.org/gtfs-opendata) and the
 [GTFS Data Repository](https://gtfs-data.jp) (Yanbaru Express Bus), licensed by the operators
-under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Delays and scheduled positions
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `bustracker/osm_stops.json` is
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the
+[ODbL](https://opendatacommons.org/licenses/odbl/). Delays and scheduled positions
 are calculated by this project and are not official.

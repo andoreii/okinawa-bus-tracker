@@ -41,12 +41,6 @@ async function refresh() {
   setTimeout(refresh, REFRESH_MS);
 }
 
-const STATUS = {
-  live: 'Live GPS',
-  down: 'No live data right now',
-  schedule_only: 'Publishes a timetable, no GPS',
-};
-
 function render() {
   renderAlert();
   tick();
@@ -60,7 +54,7 @@ function render() {
   $('total').textContent = vehicles.length === 1 ? '1 bus on the map' : `${vehicles.length || 'No'} buses on the map`;
   for (const state of ['live', 'stale', 'scheduled']) $(`n-${state}`).textContent = count(state);
 
-  $('operators').replaceChildren(...feed.operators.map((o) => {
+  const row = (o) => {
     const own = vehicles.filter((v) => v.operator === o.id);
     const box = el('input', { type: 'checkbox', id: `op-${o.id}`, onchange: () => toggle(o.id, box.checked) });
     box.checked = !hidden.has(o.id);
@@ -68,10 +62,13 @@ function render() {
       box,
       el('label', { for: `op-${o.id}` },
         el('strong', {}, o.name_en), ' ', el('span', { lang: 'ja' }, o.name_ja),
-        el('small', {}, STATUS[o.status] ?? o.status)),
+        o.status === 'down' ? el('small', {}, 'No live data right now') : null),
       el('span', { class: 'counts' }, ...['live', 'stale', 'scheduled'].filter((s) => count(s, own)).map((s) =>
         el('span', {}, mark(s), String(count(s, own)), el('span', { class: 'sr' }, { live: ' live', stale: ' old position', scheduled: ' from the timetable' }[s])))));
-  }));
+  };
+  const timetableOnly = (o) => o.status === 'schedule_only';
+  $('operators-gps').replaceChildren(...feed.operators.filter((o) => !timetableOnly(o)).map(row));
+  $('operators-timetable').replaceChildren(...feed.operators.filter(timetableOnly).map(row));
 
   showBuses(vehicles, hidden, (key) => select(key));
   if (selected) renderSelected(vehicles);

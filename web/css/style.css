@@ -82,6 +82,8 @@ button { font: inherit; color: inherit; touch-action: manipulation; user-select:
 .solid { fill: var(--ink); }
 .ring { fill: #fff; stroke: var(--ink); stroke-width: 2; }
 .dashed { stroke-dasharray: 3.2 2.5; }
+.thin { stroke-width: 1.2; }
+.unlisted { fill: var(--ink); }
 .mark.live { --ink: var(--live); }
 
 /* Map view */
@@ -91,7 +93,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; user-select:
 .panel-body { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px 20px 28px; scrollbar-width: thin; scrollbar-color: var(--ink-2) transparent; }
 .panel h2 { font-size: 1.0625rem; line-height: 1.3; }
 .panel .total { font-size: 1.5rem; line-height: 1.2; }
-.panel .key + h2, .note + h2 { margin-top: 28px; }
+.panel ul + h2, .note + h2 { margin-top: 28px; }
 .grip { display: none; }
 
 .key { margin-top: 12px; }

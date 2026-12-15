@@ -1,4 +1,5 @@
 import json
+import math
 import re
 import threading
 import time
@@ -13,13 +14,14 @@ from types import SimpleNamespace
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.numeric import FloatLoader
 from psycopg_pool import ConnectionPool
 
-from bustracker import db, schedule
+from bustracker import db, osm_stops, schedule
 from bustracker.operators import OPERATORS
 from bustracker.schedule import JST
 
@@ -27,6 +29,7 @@ LIVE_S = 120
 STALE_S = 3600
 POLL_TIMEOUT_S = 180
 CACHE_S = 5
+SAME_STOP_M = 60
 WEB = Path(__file__).parent.parent / "web"
 
 
@@ -45,6 +48,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Okinawa bus tracker", lifespan=lifespan)
+app.add_middleware(GZipMiddleware)
 pool: ConnectionPool
 
 
@@ -68,7 +72,7 @@ def newest_feeds() -> dict[str, int]:
 
 
 # A timetable never changes within a feed_id, so it is read once and kept.
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=64)
 def load_feed(feed_id: int) -> SimpleNamespace:
     routes = {
         r["route_id"]: {
@@ -296,6 +300,45 @@ def live() -> Response:
         if live_cache.error:
             raise live_cache.error
         return Response(live_cache.body, media_type="application/json")
+
+
+@lru_cache(maxsize=1)
+def stops_geojson(feed_ids: tuple[int, ...]) -> bytes:
+    """Every stop with an open timetable, then the OpenStreetMap stops that are not near one."""
+    stops = [
+        (stop["name_en"] or stop["name_ja"], stop["lat"], stop["lon"], True)
+        for feed_id in feed_ids
+        for stop in load_feed(feed_id).stops.values()
+    ]
+    cells = defaultdict(list)  # about 100 m wide, so a stop within 60 m is in the next cell at most
+    for _, lat, lon, _ in stops:
+        cells[round(lat * 1000), round(lon * 1000)].append((lat, lon))
+    for name, lat, lon in json.loads(osm_stops.FILE.read_text()):
+        near = (
+            point
+            for y in (-1, 0, 1)
+            for x in (-1, 0, 1)
+            for point in cells.get((round(lat * 1000) + y, round(lon * 1000) + x), [])
+        )
+        if all(math.hypot(*schedule.offset_m((lat, lon), point)) > SAME_STOP_M for point in near):
+            stops.append((name, lat, lon, False))
+    features = [
+        {
+            "type": "Feature",
+            "properties": {"name": name or "", "timetable": timetable},
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        }
+        for name, lat, lon, timetable in stops
+    ]
+    collection = {"type": "FeatureCollection", "features": features}
+    return json.dumps(collection, ensure_ascii=False).encode()
+
+
+@app.get("/api/stops")
+def stops() -> Response:
+    feeds = newest_feeds()
+    body = stops_geojson(tuple(feeds[o] for o in OPERATORS if o in feeds))
+    return Response(body, media_type="application/geo+json")
 
 
 @app.get("/api/trip/{operator}/{trip_id:path}")

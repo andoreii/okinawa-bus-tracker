@@ -197,7 +197,7 @@ def test_live_is_cached(client, conn, monkeypatch):
     monkeypatch.setattr(api, "live_snapshot", lambda now: calls.append(now) or real(now))
     first, second = client.get("/api/live"), client.get("/api/live")
     assert first.status_code == 200 and first.content == second.content
-    assert len(first.json()["operators"]) == 6
+    assert len(first.json()["operators"]) == len(api.OPERATORS)
     assert len(calls) == 1
 
 
@@ -212,6 +212,23 @@ def test_trip(client, conn, shape, points):
         "sequence": 2, "name_ja": "停留所1", "name_en": "Stop 1",
         "lat": 26.21, "lon": 127.7, "scheduled": "12:10",
     }  # fmt: skip
+
+
+def test_stops_leave_out_openstreetmap_twins(client, conn, monkeypatch, tmp_path):
+    add_feed(conn, "nanjo")
+    stops = tmp_path / "stops.json"
+    stops.write_text('[["Twin", 26.2003, 127.7], [null, 26.2009, 127.7]]')  # 33 m and 100 m away
+    monkeypatch.setattr(api.osm_stops, "FILE", stops)
+    api.stops_geojson.cache_clear()
+    features = client.get("/api/stops").json()["features"]
+    api.stops_geojson.cache_clear()
+    assert [(f["properties"]["name"], f["properties"]["timetable"]) for f in features] == [
+        ("Stop 0", True),
+        ("Stop 1", True),
+        ("Stop 2", True),
+        ("", False),
+    ]
+    assert features[0]["geometry"]["coordinates"] == [127.7, 26.2]
 
 
 def test_unknown_trip(client, conn):

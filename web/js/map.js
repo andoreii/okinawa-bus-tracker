@@ -17,6 +17,8 @@ const label = (minor) => ['format',
   ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']], {},
   ['case', ['has', 'name:en'], ['concat', '\n', ['get', 'name']], ''], { 'font-scale': minor }];
 
+const fade = (from, to) => ['interpolate', ['linear'], ['zoom'], from, 0, to, 1];
+
 const road = (id, classes, color, widths, minzoom = 0) => ({
   id, type: 'line', source: 'base', 'source-layer': 'transportation', minzoom,
   filter: ['in', ['get', 'class'], ['literal', classes]],
@@ -39,6 +41,7 @@ const style = {
       type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 9,
       tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
     },
+    stops: { type: 'geojson', data: '/api/stops' },
     trip: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
   },
   layers: [
@@ -72,6 +75,26 @@ const style = {
     },
     place('villages', ['village', 'suburb', 'quarter', 'island'], 11.5, 11),
     place('towns', ['city', 'town'], 13, 7, 15),
+    {
+      id: 'stops', type: 'circle', source: 'stops', minzoom: 12,
+      layout: { 'circle-sort-key': ['case', ['get', 'timetable'], 1, 0] },
+      paint: {
+        'circle-color': ['case', ['get', 'timetable'], '#fff', INK],
+        'circle-stroke-color': ['case', ['get', 'timetable'], INK, '#fff'],
+        'circle-stroke-width': 1,
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 14, 3.5, 16, 5],
+        'circle-opacity': fade(12, 13),
+        'circle-stroke-opacity': fade(12, 13),
+      },
+    },
+    {
+      id: 'stop-names', type: 'symbol', source: 'stops', minzoom: 14,
+      layout: {
+        'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.8, 0], 'text-max-width': 9,
+        'symbol-sort-key': ['case', ['get', 'timetable'], 0, 1],
+      },
+      paint: { 'text-color': INK, 'text-halo-color': '#f3e2ab', 'text-halo-width': 1.4, 'text-opacity': fade(14, 14.7) },
+    },
     {
       id: 'trip-casing', type: 'line', source: 'trip', filter: ['==', ['geometry-type'], 'LineString'],
       layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': 7 },
