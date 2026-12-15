@@ -2,6 +2,8 @@
 
 A live map of buses in Okinawa, Japan, and a running measurement of how late they are.
 
+![Map of Okinawa with live, old and timetable buses](docs/map.png)
+
 Several bus operators in Okinawa publish open data, but the live feeds only say where a bus is
 right now. They keep no history, so they cannot tell you which routes run late. This project
 saves every position, works out when each bus reached each stop, and compares that with the
@@ -46,6 +48,8 @@ flowchart LR
   and feed health.
 - **API and map** (`bustracker/api.py`, `web/`): live, stale and scheduled buses, route lines and
   the reliability table.
+
+![One bus with its route, stops and delay](docs/route.png)
 
 ## How a delay is measured
 
