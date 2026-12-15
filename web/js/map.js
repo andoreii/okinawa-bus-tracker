@@ -88,6 +88,10 @@ const style = {
       },
     },
     {
+      id: 'stop-selected', type: 'circle', source: 'stops', filter: ['==', ['get', 'key'], ''],
+      paint: { 'circle-color': '#fff', 'circle-stroke-color': INK, 'circle-stroke-width': 4, 'circle-radius': 6 },
+    },
+    {
       id: 'stop-names', type: 'symbol', source: 'stops', minzoom: 14,
       layout: {
         'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.8, 0], 'text-max-width': 9,
@@ -256,6 +260,35 @@ export function select(key) {
 }
 
 export const focusBus = (key) => buses.get(key)?.button.focus({ preventScroll: true });
+
+/* Stops */
+
+const STOP_LAYERS = ['stops', 'stop-names'];
+const REACH = matchMedia('(pointer: coarse)').matches ? 18 : 8; // pixels around the tap
+
+export function onStopClick(open) {
+  map.on('click', ({ point, originalEvent }) => {
+    // A click on a bus reaches the map too.
+    if (originalEvent.target !== map.getCanvas() || !map.getLayer('stops')) return;
+    const box = [[point.x - REACH, point.y - REACH], [point.x + REACH, point.y + REACH]];
+    const away = ({ geometry }) => map.project(geometry.coordinates).dist(point);
+    const [stop] = map.queryRenderedFeatures(box, { layers: STOP_LAYERS }).sort((a, b) => away(a) - away(b));
+    if (!stop) return;
+    const [lon, lat] = stop.geometry.coordinates;
+    open({ key: stop.properties.key, name: stop.properties.name, lon, lat });
+  });
+  map.on('mouseenter', STOP_LAYERS, () => { map.getCanvas().style.cursor = 'pointer'; });
+  map.on('mouseleave', STOP_LAYERS, () => { map.getCanvas().style.cursor = ''; });
+}
+
+export function selectStop(stop) {
+  if (map.getLayer('stop-selected')) map.setFilter('stop-selected', ['==', ['get', 'key'], stop?.key ?? '']);
+  if (!stop) return;
+  const at = [stop.lon, stop.lat];
+  const { x, y } = map.project(at);
+  const { clientWidth: w, clientHeight: h } = map.getContainer();
+  if (x < 30 || x > w - 30 || y < 30 || y > h - cover - 30) map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 14), offset: [0, -cover / 2] });
+}
 
 export async function showTrip(trip, nextIndex = -1, reframe = false) {
   if (!map.getSource('trip')) await map.once('load');

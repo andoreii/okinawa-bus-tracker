@@ -51,6 +51,9 @@ create table if not exists raw.gtfs_stop_times (
     primary key (feed_id, trip_id, stop_sequence)
 );
 
+-- False where the bus only lets people off.
+alter table raw.gtfs_stop_times add column if not exists pickup boolean not null default true;
+
 create table if not exists raw.gtfs_shapes (
     feed_id bigint not null references raw.gtfs_feeds on delete cascade,
     shape_id text not null,

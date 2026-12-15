@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
@@ -19,6 +20,8 @@ def client(conn, pg_url, monkeypatch):
     conn.execute("drop schema if exists analytics cascade")
     conn.commit()
     api.load_feed.cache_clear()
+    api.osm.cache_clear()
+    api.stops_geojson.cache_clear()
     api.live_cache.until = 0
     with TestClient(api.app) as client:
         yield client
@@ -209,19 +212,21 @@ def test_trip(client, conn, shape, points):
     assert len(trip["shape"]) == points
     assert trip["shape"][0] == [127.7, 26.2]
     assert trip["stops"][1] == {
-        "sequence": 2, "name_ja": "停留所1", "name_en": "Stop 1",
+        "key": "okinawabus/s1", "sequence": 2, "name_ja": "停留所1", "name_en": "Stop 1",
         "lat": 26.21, "lon": 127.7, "scheduled": "12:10",
     }  # fmt: skip
+
+
+def osm_stop(lat, routes=()):
+    return {"name_ja": None, "name_en": None, "lat": lat, "lon": 127.7, "routes": list(routes)}
 
 
 def test_stops_leave_out_openstreetmap_twins(client, conn, monkeypatch, tmp_path):
     add_feed(conn, "nanjo")
     stops = tmp_path / "stops.json"
-    stops.write_text('[["Twin", 26.2003, 127.7], [null, 26.2009, 127.7]]')  # 33 m and 100 m away
+    stops.write_text(json.dumps([osm_stop(26.2003), osm_stop(26.2009)]))  # 33 m and 100 m away
     monkeypatch.setattr(api.osm_stops, "FILE", stops)
-    api.stops_geojson.cache_clear()
     features = client.get("/api/stops").json()["features"]
-    api.stops_geojson.cache_clear()
     assert [(f["properties"]["name"], f["properties"]["timetable"]) for f in features] == [
         ("Stop 0", True),
         ("Stop 1", True),
@@ -229,6 +234,52 @@ def test_stops_leave_out_openstreetmap_twins(client, conn, monkeypatch, tmp_path
         ("", False),
     ]
     assert features[0]["geometry"]["coordinates"] == [127.7, 26.2]
+
+
+def test_stop_lists_the_next_buses_to_board(client, conn, monkeypatch, tmp_path):
+    feed_id = add_feed(conn, "okinawabus")
+    stops = tmp_path / "stops.json"
+    twin = osm_stop(26.2001, ["20", "39"]) | {"name_ja": "停留所0", "name_en": "Twin"}
+    stops.write_text(json.dumps([twin, osm_stop(26.5, ["20"])]))
+    monkeypatch.setattr(api.osm_stops, "FILE", stops)
+
+    info = api.stop_info("okinawabus", "s0", NOON - timedelta(days=1))
+    [bus] = info["departures"]
+    assert (bus["at"], bus["trip_id"]) == ("2026-12-15T12:00:00+09:00", TRIP)
+    assert (bus["route"]["short_name"], bus["to_ja"]) == ("39", "那覇")
+    assert info["unlisted_routes"] == ["20"]  # 39 has a timetable
+    assert api.stop_info("okinawabus", "s0", HALFWAY)["departures"] == []
+    assert api.stop_info("okinawabus", "s2", NOON)["departures"] == []  # the trip ends here
+
+    conn.execute("update raw.gtfs_stops set name_en = null where feed_id = %s", (feed_id,))
+    conn.commit()
+    api.load_feed.cache_clear()
+    assert api.stop_info("okinawabus", "s0", NOON)["name_en"] == "Twin"
+
+    other = api.stop_info("osm", "1", NOON)
+    assert (other["departures"], other["unlisted_routes"]) == ([], ["20"])
+
+    conn.execute("update raw.gtfs_stop_times set pickup = false where feed_id = %s", (feed_id,))
+    conn.commit()
+    api.load_feed.cache_clear()
+    assert api.stop_info("okinawabus", "s0", NOON)["departures"] == []
+
+
+def test_stop_keeps_late_buses_and_joins_operators_at_one_pole(client, conn):
+    add_feed(conn, "nanjo")
+    add_feed(conn, "okinawabus", start=13 * 3600)
+    info = api.stop_info("okinawabus", "s0", HALFWAY)
+    assert info["operators"] == ["okinawabus", "nanjo"]
+    assert [(d["operator"], d["at"][11:16]) for d in info["departures"]] == [
+        ("nanjo", "12:00"),  # has GPS, so it can still be on its way
+        ("okinawabus", "13:00"),
+    ]
+
+
+@pytest.mark.parametrize("key", ["nanjo/nope", "nobody/s0", "osm/99999999", "osm/x"])
+def test_unknown_stop(client, conn, key):
+    add_feed(conn, "nanjo")
+    assert client.get(f"/api/stop/{key}").status_code == 404
 
 
 def test_unknown_trip(client, conn):

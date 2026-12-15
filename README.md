@@ -26,7 +26,8 @@ The map never mixes the two kinds of data up. A bus is **live** (GPS from the la
 **stale** (the last GPS is up to an hour old) or **scheduled** (no GPS, placed where the timetable
 says it should be).
 
-Bus stops fade in as you zoom. Stops with no open timetable come from OpenStreetMap
+Bus stops fade in as you zoom. Select one to see its next buses, with the delay where a bus sends GPS.
+Stops with no open timetable show their route numbers only. Those come from OpenStreetMap
 (`python -m bustracker.osm_stops` renews them).
 
 ## How it works

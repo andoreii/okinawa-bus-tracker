@@ -1,6 +1,6 @@
 import { el, mark, age, clock, getJson } from './util.js';
-import { map, goTo, setCover, showBuses, select as selectOnMap, focusBus, showTrip } from './map.js';
-import { renderDetail } from './detail.js';
+import { map, goTo, setCover, showBuses, select as selectOnMap, focusBus, showTrip, onStopClick, selectStop } from './map.js';
+import { renderDetail, renderStop } from './detail.js';
 import { openReliability } from './reliability.js';
 
 const REFRESH_MS = 10_000;
@@ -15,6 +15,7 @@ let receivedAt = 0;
 let failed = false;
 let selected = null;
 let trip = null;
+let stop = null;
 const hidden = new Set();
 const trips = new Map();
 
@@ -38,6 +39,7 @@ async function refresh() {
     failed = true;
   }
   render();
+  if (stop) loadStop();
   setTimeout(refresh, REFRESH_MS);
 }
 
@@ -72,6 +74,7 @@ function render() {
 
   showBuses(vehicles, hidden, (key) => select(key));
   if (selected) renderSelected(vehicles);
+  if (stop) renderStopNow();
 }
 
 function toggle(id, visible) {
@@ -99,13 +102,21 @@ function tick() {
 
 /* Selection */
 
-async function select(key) {
+// One thing is selected at a time: a bus, a stop or nothing.
+function change(key, nextStop) {
   selected = key;
+  stop = nextStop;
   trip = null;
-  setSheet(key !== null);
+  const any = key !== null || stop !== null;
+  setSheet(any);
   selectOnMap(key);
-  $('overview').hidden = key !== null;
-  $('detail').hidden = key === null;
+  selectStop(stop);
+  $('overview').hidden = any;
+  $('detail').hidden = !any;
+}
+
+async function select(key) {
+  change(key, null);
   if (key === null) {
     showTrip(null);
     return;
@@ -143,18 +154,53 @@ function renderSelected(vehicles, fit = false) {
     operator: feed.operators.find((o) => o.id === v?.operator),
     close,
     retry: () => loadTrip(v),
+    openStop,
   });
   showTrip(v && trip && !trip.failed ? trip : null, next, fit);
+}
+
+function openStop(next) {
+  change(null, { key: next.key, name: next.name ?? (next.name_en || next.name_ja), lon: next.lon, lat: next.lat });
+  showTrip(null);
+  renderStopNow();
+  $('panel-body').scrollTop = 0;
+  $('detail').focus({ preventScroll: true });
+  loadStop();
+}
+onStopClick(openStop);
+
+async function loadStop() {
+  const { key } = stop;
+  let news;
+  try {
+    news = await getJson(`/api/stop/${key.split('/').map(encodeURIComponent).join('/')}`);
+  } catch {
+    news = { failed: true };
+  }
+  if (stop?.key !== key) return;
+  stop = { ...stop, failed: false, ...news };
+  renderStopNow();
+}
+
+function renderStopNow() {
+  renderStop($('detail'), stop, {
+    vehicles: feed ? vehiclesNow().filter((v) => !hidden.has(v.operator)) : [],
+    operators: feed?.operators ?? [],
+    close,
+    retry: loadStop,
+    openBus: select,
+  });
 }
 
 function close() {
   const key = selected;
   select(null);
-  focusBus(key);
+  if (key) focusBus(key);
+  else map.getCanvas().focus({ preventScroll: true });
 }
 
 addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && selected !== null) close();
+  if (event.key === 'Escape' && (selected !== null || stop)) close();
 });
 
 /* Bottom sheet, phone only */

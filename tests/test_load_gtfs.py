@@ -70,6 +70,19 @@ def test_times_after_midnight_and_untimed_stops(conn):
     ) == [("a", 85800, 85860), ("b", 87440, 87440), ("c", 89020, 89020), ("d", 90600, 90600)]
 
 
+def test_drop_off_only(conn):
+    times = (
+        "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type\n"
+        "t1,8:00:00,8:00:00,a,1,\nt1,8:10:00,8:10:00,b,2,0\nt1,8:20:00,8:20:00,c,3,1\n"
+    )
+    load(conn, "x", gtfs(stop_times=times))
+    assert rows(conn, "select stop_id, pickup from raw.gtfs_stop_times order by stop_sequence") == [
+        ("a", True),
+        ("b", True),
+        ("c", False),
+    ]
+
+
 @pytest.mark.parametrize(
     "translations",
     [

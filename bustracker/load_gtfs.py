@@ -105,7 +105,8 @@ def stop_times(rows: list[dict]):
                 times[i] = (round(start + (end - start) * (i - a) / (b - a)),) * 2
         for r, (arrival, departure) in zip(stops, times):
             if arrival is not None:
-                yield trip_id, r["stop_sequence"], r["stop_id"], arrival, departure
+                pickup = r.get("pickup_type") != "1"
+                yield trip_id, r["stop_sequence"], r["stop_id"], arrival, departure, pickup
 
 
 def load(conn: psycopg.Connection, operator: str, data: bytes) -> int:
@@ -185,7 +186,7 @@ def load(conn: psycopg.Connection, operator: str, data: bytes) -> int:
         )
         copy(
             "gtfs_stop_times",
-            "trip_id, stop_sequence, stop_id, arrival_s, departure_s",
+            "trip_id, stop_sequence, stop_id, arrival_s, departure_s, pickup",
             stop_times(tables["stop_times"]),
         )
         copy(

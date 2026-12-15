@@ -195,7 +195,15 @@ button { font: inherit; color: inherit; touch-action: manipulation; user-select:
 #detail dd small { display: block; color: var(--ink-2); }
 .ja { color: var(--ink-2); font-size: 0.8125rem; }
 .stops h3 { margin: 24px 0 6px; font-size: 0.9375rem; }
-.stops li { display: grid; grid-template-columns: 3.2em 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.stops li { border-top: 1px solid var(--line); }
+.stops li > * { display: grid; grid-template-columns: 3.2em 1fr auto; gap: 12px; width: 100%; min-height: 44px; align-items: center; padding: 7px 0; line-height: 1.4; }
+.stops button { border: 0; background: none; text-align: left; font-weight: inherit; }
+.stops button:active { background: var(--land); }
+.departures li > * { align-items: start; }
+.departures small { display: block; color: var(--ink-2); }
+.unlisted-routes h3 { margin: 24px 0 6px; font-size: 0.9375rem; }
+.unlisted-routes .routes-list { font-size: 1.0625rem; font-weight: 700; }
+.unlisted-routes .note { margin-top: 6px; }
 .stops time { font-variant-numeric: tabular-nums; }
 .stops .passed, .stops .passed .ja { color: #6a767d; }
 .stops .next { font-weight: 700; background: var(--land); margin: 0 -10px; padding-inline: 10px; }
@@ -239,7 +247,7 @@ td { text-align: right; padding: 9px 12px; white-space: nowrap; }
 .d4 small { color: #fff; }
 
 @media (hover: hover) and (pointer: fine) {
-  .places button:hover, .back:hover, .retry:hover { background: var(--shallow); }
+  .places button:hover, .back:hover, .retry:hover, .stops button:hover { background: var(--shallow); }
   .bar nav a:not([aria-current]):hover, .routes thead button:hover { text-decoration: underline; text-underline-offset: 0.3em; }
   .bus:hover { z-index: 4; }
   .bus:hover .tag { visibility: visible; }

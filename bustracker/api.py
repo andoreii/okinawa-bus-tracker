@@ -6,6 +6,7 @@ import time
 from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
+from datetime import time as clock_time
 from functools import lru_cache
 from itertools import groupby
 from operator import itemgetter
@@ -30,6 +31,9 @@ STALE_S = 3600
 POLL_TIMEOUT_S = 180
 CACHE_S = 5
 SAME_STOP_M = 60
+SAME_POLE_M = 10  # more would mix in the stop across the road
+DEPARTURES = 10
+DEPARTURE_DAYS = 7
 WEB = Path(__file__).parent.parent / "web"
 
 
@@ -97,11 +101,13 @@ def load_feed(feed_id: int) -> SimpleNamespace:
         r["trip_id"]: r for r in rows("select * from raw.gtfs_trips where feed_id = %s", feed_id)
     }
     times = rows(
-        "select trip_id, stop_sequence, stop_id, arrival_s, departure_s from raw.gtfs_stop_times"
+        "select trip_id, stop_sequence, stop_id, arrival_s, departure_s, pickup"
+        " from raw.gtfs_stop_times"
         " where feed_id = %s order by trip_id, stop_sequence",
         feed_id,
     )
     services = defaultdict(list)
+    boardings = defaultdict(list)
     for trip_id, group in groupby(times, itemgetter("trip_id")):
         calls = [call for call in group if call["stop_id"] in stops]
         if trip_id not in trips or len(calls) < 2:
@@ -112,6 +118,9 @@ def load_feed(feed_id: int) -> SimpleNamespace:
         trip["stop_ids"] = tuple(call["stop_id"] for call in calls)
         trip["times"] = [(call["arrival_s"], call["departure_s"]) for call in calls]
         services[trip["service_id"]].append(trip)
+        for call in calls[:-1]:
+            if call["pickup"]:
+                boardings[call["stop_id"]].append((trip, call["departure_s"]))
     dates = defaultdict(list)
     for r in rows(
         "select service_date, service_id from raw.gtfs_service_dates where feed_id = %s", feed_id
@@ -123,6 +132,7 @@ def load_feed(feed_id: int) -> SimpleNamespace:
         shapes=shapes,
         trips={trip_id: trip for trip_id, trip in trips.items() if "times" in trip},
         services=services,
+        boardings=boardings,
         dates=dates,
         lines={},
     )
@@ -303,32 +313,47 @@ def live() -> Response:
 
 
 @lru_cache(maxsize=1)
-def stops_geojson(feed_ids: tuple[int, ...]) -> bytes:
+def osm() -> list[dict]:
+    return json.loads(osm_stops.FILE.read_text())
+
+
+def apart(a: dict, b: dict) -> float:
+    return math.hypot(*schedule.offset_m((a["lat"], a["lon"]), (b["lat"], b["lon"])))
+
+
+@lru_cache(maxsize=1)
+def stops_geojson(feeds: tuple[tuple[str, int], ...]) -> bytes:
     """Every stop with an open timetable, then the OpenStreetMap stops that are not near one."""
     stops = [
-        (stop["name_en"] or stop["name_ja"], stop["lat"], stop["lon"], True)
-        for feed_id in feed_ids
+        (f"{operator}/{stop['stop_id']}", stop, True)
+        for operator, feed_id in feeds
         for stop in load_feed(feed_id).stops.values()
     ]
     cells = defaultdict(list)  # about 100 m wide, so a stop within 60 m is in the next cell at most
-    for _, lat, lon, _ in stops:
-        cells[round(lat * 1000), round(lon * 1000)].append((lat, lon))
-    for name, lat, lon in json.loads(osm_stops.FILE.read_text()):
+    for _, stop, _ in stops:
+        cells[round(stop["lat"] * 1000), round(stop["lon"] * 1000)].append(stop)
+    for i, stop in enumerate(osm()):
         near = (
-            point
+            other
             for y in (-1, 0, 1)
             for x in (-1, 0, 1)
-            for point in cells.get((round(lat * 1000) + y, round(lon * 1000) + x), [])
+            for other in cells.get(
+                (round(stop["lat"] * 1000) + y, round(stop["lon"] * 1000) + x), []
+            )
         )
-        if all(math.hypot(*schedule.offset_m((lat, lon), point)) > SAME_STOP_M for point in near):
-            stops.append((name, lat, lon, False))
+        if all(apart(stop, other) > SAME_STOP_M for other in near):
+            stops.append((f"osm/{i}", stop, False))
     features = [
         {
             "type": "Feature",
-            "properties": {"name": name or "", "timetable": timetable},
-            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {
+                "key": key,
+                "name": stop["name_en"] or stop["name_ja"] or "",
+                "timetable": timetable,
+            },
+            "geometry": {"type": "Point", "coordinates": [stop["lon"], stop["lat"]]},
         }
-        for name, lat, lon, timetable in stops
+        for key, stop, timetable in stops
     ]
     collection = {"type": "FeatureCollection", "features": features}
     return json.dumps(collection, ensure_ascii=False).encode()
@@ -337,8 +362,80 @@ def stops_geojson(feed_ids: tuple[int, ...]) -> bytes:
 @app.get("/api/stops")
 def stops() -> Response:
     feeds = newest_feeds()
-    body = stops_geojson(tuple(feeds[o] for o in OPERATORS if o in feeds))
+    body = stops_geojson(tuple((o, feeds[o]) for o in OPERATORS if o in feeds))
     return Response(body, media_type="application/geo+json")
+
+
+def departures(operator: str, feed, stop_id: str, now: datetime) -> list[dict]:
+    """The next buses to board here. With GPS also those of the last hour: they may be late."""
+    since = now - timedelta(hours=1) if OPERATORS[operator].live_url else now
+    found = []
+    for ahead in range(-1, DEPARTURE_DAYS + 1):
+        day = now.astimezone(JST).date() + timedelta(days=ahead)
+        running = feed.dates.get(day, [])
+        for trip, seconds in feed.boardings.get(stop_id, []):
+            at = datetime.combine(day, clock_time(), JST) + timedelta(seconds=seconds)
+            if at >= since and trip["service_id"] in running:
+                found.append((at, trip))
+    found.sort(key=itemgetter(0))
+    past = sum(at < now for at, _ in found)
+    return [
+        {
+            "operator": operator,
+            "trip_id": trip["trip_id"],
+            "route": feed.routes.get(trip["route_id"]),
+            "to_ja": trip["headsign"] or feed.stops[trip["stop_ids"][-1]]["name_ja"],
+            "to_en": None if trip["headsign"] else feed.stops[trip["stop_ids"][-1]]["name_en"],
+            "at": iso(at),
+        }
+        for at, trip in found[: past + DEPARTURES]
+    ]
+
+
+def stop_info(source: str, stop_id: str, now: datetime) -> dict | None:
+    feeds = {o: load_feed(f) for o, f in newest_feeds().items() if o in OPERATORS}
+    if source == "osm":
+        stop = osm()[int(stop_id)] if stop_id.isdecimal() and int(stop_id) < len(osm()) else None
+        here, unlisted = [], stop and stop["routes"]
+    else:
+        stop = feeds[source].stops.get(stop_id) if source in feeds else None
+        here = stop and [(source, stop_id)] + [
+            (operator, other["stop_id"])
+            for operator, feed in feeds.items()
+            if operator != source
+            for other in feed.stops.values()
+            if apart(stop, other) <= SAME_POLE_M
+        ]
+        # Only routes that no loaded timetable knows, or a moved stop would look like a gap.
+        known = {route["short_name"] for feed in feeds.values() for route in feed.routes.values()}
+        unlisted = stop and sorted(
+            {r for o in osm() if apart(stop, o) <= SAME_STOP_M for r in o["routes"]} - known,
+            key=osm_stops.number_first,
+        )
+    if not stop:
+        return None
+    # Many timetables have no English names, but another source often has one for the same stop.
+    twins = [stop, *(feeds[o].stops[s] for o, s in here)]
+    twins += [other for other in osm() if apart(stop, other) <= SAME_STOP_M]
+    english = (t["name_en"] for t in twins if t["name_ja"] == stop["name_ja"] and t["name_en"])
+    return {
+        "key": f"{source}/{stop_id}",
+        **{field: stop[field] for field in ("name_ja", "lat", "lon")},
+        "name_en": next(english, None),
+        "operators": list(dict.fromkeys(operator for operator, _ in here)),
+        "departures": sorted(
+            (d for o, s in here for d in departures(o, feeds[o], s, now)), key=itemgetter("at")
+        ),
+        "unlisted_routes": unlisted,
+    }
+
+
+@app.get("/api/stop/{source}/{stop_id:path}")
+def stop_detail(source: str, stop_id: str) -> dict:
+    info = stop_info(source, stop_id, datetime.now(JST))
+    if not info:
+        raise HTTPException(404, "unknown stop")
+    return info
 
 
 @app.get("/api/trip/{operator}/{trip_id:path}")
@@ -365,6 +462,7 @@ def trip_detail(operator: str, trip_id: str) -> dict:
         "shape": [[lon, lat] for lat, lon in line],
         "stops": [
             {
+                "key": f"{operator}/{stop_id}",
                 "sequence": sequence,
                 "lat": feed.stops[stop_id]["lat"],
                 "lon": feed.stops[stop_id]["lon"],
