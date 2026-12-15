@@ -1,0 +1,25 @@
+[project]
+name = "okinawa-bus-tracker"
+version = "0.1.0"
+description = "Live map and reliability analysis for buses in Okinawa"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "gtfs-realtime-bindings",
+    "httpx",
+    "psycopg[binary,pool]",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["dbt-core>=1.10", "dbt-postgres>=1.9", "pixeltable-pgserver", "pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["bustracker"]
+
+[tool.ruff]
+line-length = 100
